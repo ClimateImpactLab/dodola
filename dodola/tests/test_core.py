@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 import xarray as xr
 import cftime
+import dodola.core as core
 from dodola.core import (
     train_quantiledeltamapping,
     adjust_quantiledeltamapping,
@@ -433,3 +434,57 @@ def test_xclim_convert_360day_calendar_interpolate():
         xclim_convert_360day_calendar_interpolate(
             ds_fake_360_with_nan, "standard", "random", "linear", True, False
         )  # should fail if pushed to interpolate with pre existing NaN
+
+
+@pytest.mark.parametrize(
+    "check, variable, value, message",
+    [
+        (core.test_for_nans, "pr", np.nan, "there are nans"),
+        (core.test_temp_range, "tasmin", 130, "tasmin values are invalid"),
+        (core.test_temp_range, "tasmax", 377, "tasmax values are invalid"),
+        (core.test_negative_values, "pr", -0.002, "negative values"),
+        (core.test_maximum_precip, "pr", 3001, "over 3000mm"),
+    ],
+)
+def test_invalid_values(check, variable, value, message):
+    ds = xr.Dataset({variable: ("time", [value])})
+    with pytest.raises(core.ValidationFailed, match=message):
+        check(ds, variable)
+
+
+def test_missing_variable():
+    with pytest.raises(core.ValidationFailed, match="pr not in Dataset"):
+        core.test_variable_names(xr.Dataset(), "pr")
+
+
+@pytest.mark.parametrize(
+    "data_type, time_period, minimum, maximum",
+    [
+        ("cmip6", "future", 35040, 35405),
+        ("downscaled", "future", 31025, 31390),
+        ("cmip6", "historical", 27740, 27740),
+        ("bias_corrected", "historical", 23725, 23725),
+    ],
+)
+def test_invalid_timesteps(data_type, time_period, minimum, maximum):
+    ds = xr.Dataset(coords={"time": np.arange(maximum + 1)})
+    with pytest.raises(core.ValidationFailed, match="missing timesteps"):
+        core.test_timesteps(ds.isel(time=slice(minimum - 1)), data_type, time_period)
+    with pytest.warns(UserWarning, match="excess timesteps"):
+        core.test_timesteps(ds, data_type, time_period)
+
+
+@pytest.mark.parametrize(
+    "data_type, lat, value, message",
+    [
+        ("cmip6", 0, -1, "minimum"),
+        ("bias_corrected", 0, 0, "minimum"),
+        ("downscaled", -70, 100, "polar southern"),
+        ("downscaled", 70, 100, "polar northern"),
+        ("downscaled", 0, 71, "non-polar"),
+    ],
+)
+def test_invalid_dtr(data_type, lat, value, message):
+    ds = xr.Dataset({"dtr": ("lat", [value])}, coords={"lat": [lat]})
+    with pytest.raises(core.ValidationFailed, match=message):
+        core.test_dtr_range(ds, "dtr", data_type)

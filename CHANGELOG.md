@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Minor README updates, improvements. (PR #195, @brews)
 - Updates to Python package metadata, specific dependencies, versioning, classifiers, project URLs. (PR #206, @brews)
 ### Fixed
+- Dataset validation now raises `dodola.core.ValidationFailed` instead of `AssertionError` and runs even with `python -O`. (#190)
 - Fix broken release links in CHANGELOG. (@brews)
 
 ## [0.19.0] - 2022-03-25

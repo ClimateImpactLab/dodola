@@ -8,6 +8,7 @@ from xesmf.data import wave_smooth
 from xesmf.util import grid_global
 from xclim.sdba.adjustment import QuantileDeltaMapping
 
+from dodola.core import ValidationFailed
 from dodola.services import (
     prime_qplad_output_zarrstore,
     prime_qdm_output_zarrstore,
@@ -1198,6 +1199,17 @@ def test_validation(variable, data_type, time_period):
     repository.write(in_url, ds)
 
     validate(in_url, variable, data_type, time_period)
+
+
+def test_validation_failure():
+    """A failure in a delayed yearly check reaches the caller."""
+    ds = _modeloutputfactory(variable_name="pr")
+    ds["pr"][:] = -1
+    in_url = "memory://test_validation_failure/input.zarr"
+    repository.write(in_url, ds)
+
+    with pytest.raises(ValidationFailed, match="negative values"):
+        validate(in_url, "pr", "downscaled", "historical")
 
 
 def test_get_attrs_global():

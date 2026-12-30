@@ -709,8 +709,8 @@ def adjust_maximum_precipitation(x, out, threshold=3000.0):
 def validate(x, var, data_type, time_period):
     """Performs validation on an input dataset
 
-    Valid for CMIP6, bias corrected and downscaled. Raises AssertionError when
-    validation fails.
+    Valid for CMIP6, bias corrected and downscaled. Raises
+    `dodola.core.ValidationFailed` when the dataset fails a validation check.
 
     This function performs more memory-intensive tests by reading input data
     and subsetting to each year in the "time" dimension.
@@ -728,9 +728,6 @@ def validate(x, var, data_type, time_period):
         Time period that input data should cover, used in validating the number of timesteps
         in conjunction with the data type.
     """
-    # This is pretty rough but works to communicate the idea.
-    # Consider having failed tests raise something like ValidationError rather
-    # than AssertionErrors.
     ds = storage.read(x)
 
     # These only read in Zarr Store metadata -- not memory intensive.
@@ -759,12 +756,8 @@ def validate(x, var, data_type, time_period):
         else:
             raise ValueError(f"Argument {v=} not recognized")
 
-        # Assumes error thrown if had problem before this.
-        return True
-
     tasks = []
     for t in set(ds["time"].dt.year.data):
         logger.debug(f"Validating year {t}")
         tasks.append(memory_intensive_tests(x, var, t))
-    tasks = dask.compute(*tasks)
-    assert all(tasks)  # Likely don't need this
+    dask.compute(*tasks)
