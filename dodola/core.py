@@ -634,11 +634,16 @@ def apply_precip_ceiling(ds, ceiling):
     return ds_corrected
 
 
+class ValidationFailed(Exception):
+    """The dataset failed a validation check."""
+
+
 def test_for_nans(ds, var):
     """
     Tests for presence of NaNs
     """
-    assert ds[var].isnull().sum() == 0, "there are nans!"
+    if ds[var].isnull().sum() != 0:
+        raise ValidationFailed("there are nans!")
 
 
 def test_timesteps(ds, data_type, time_period):
@@ -650,11 +655,12 @@ def test_timesteps(ds, data_type, time_period):
         # bias corrected/downscaled data has 2015 - 2099 or 2100 depending on the model
         # CMIP6 future data has an additional ten years from the historical model run
         if data_type == "cmip6":
-            assert (
-                len(ds.time) >= 35040  # some CMIP6 data ends in 2099
-            ), "projection {} file is missing timesteps, has {}".format(
-                data_type, len(ds.time)
-            )
+            if len(ds.time) < 35040:  # some CMIP6 data ends in 2099
+                raise ValidationFailed(
+                    "projection {} file is missing timesteps, has {}".format(
+                        data_type, len(ds.time)
+                    )
+                )
             if len(ds.time) > 35405:
                 warnings.warn(
                     "projection {} file has excess timesteps, has {}".format(
@@ -662,11 +668,12 @@ def test_timesteps(ds, data_type, time_period):
                     )
                 )
         else:
-            assert (
-                len(ds.time) >= 31025  # 2015 - 2099
-            ), "projection {} file is missing timesteps, has {}".format(
-                data_type, len(ds.time)
-            )
+            if len(ds.time) < 31025:  # 2015 - 2099
+                raise ValidationFailed(
+                    "projection {} file is missing timesteps, has {}".format(
+                        data_type, len(ds.time)
+                    )
+                )
             if len(ds.time) > 31390:  # 2015 - 2100
                 warnings.warn(
                     "projection {} file has excess timesteps, has {}".format(
@@ -678,11 +685,12 @@ def test_timesteps(ds, data_type, time_period):
         # bias corrected/downscaled data should have 1950 - 2014
         # CMIP6 historical data has an additional ten years from SSP 370 (or 245 if 370 not available)
         if data_type == "cmip6":
-            assert (
-                len(ds.time) >= 27740
-            ), "historical {} file is missing timesteps, has {}".format(
-                data_type, len(ds.time)
-            )
+            if len(ds.time) < 27740:
+                raise ValidationFailed(
+                    "historical {} file is missing timesteps, has {}".format(
+                        data_type, len(ds.time)
+                    )
+                )
             if len(ds.time) > 27740:
                 warnings.warn(
                     "historical {} file has excess timesteps, has {}".format(
@@ -690,11 +698,12 @@ def test_timesteps(ds, data_type, time_period):
                     )
                 )
         else:
-            assert (
-                len(ds.time) >= 23725
-            ), "historical {} file is missing timesteps, has {}".format(
-                data_type, len(ds.time)
-            )
+            if len(ds.time) < 23725:
+                raise ValidationFailed(
+                    "historical {} file is missing timesteps, has {}".format(
+                        data_type, len(ds.time)
+                    )
+                )
             if len(ds.time) > 23725:
                 warnings.warn(
                     "historical {} file has excess timesteps, has {}".format(
@@ -707,7 +716,8 @@ def test_variable_names(ds, var):
     """
     Test that the correct variable name exists in the file
     """
-    assert var in ds.var(), "{} not in Dataset".format(var)
+    if var not in ds.var():
+        raise ValidationFailed("{} not in Dataset".format(var))
 
 
 def test_temp_range(ds, var):
@@ -716,9 +726,8 @@ def test_temp_range(ds, var):
     """
     # This high 377 K temperature range is to allow UKESM1-0-LL runs, which
     # apparently run very hot.
-    assert (ds[var].min() > 130) and (
-        ds[var].max() < 377
-    ), "{} values are invalid".format(var)
+    if not (ds[var].min() > 130 and ds[var].max() < 377):
+        raise ValidationFailed("{} values are invalid".format(var))
 
 
 def test_dtr_range(ds, var, data_type):
@@ -733,41 +742,46 @@ def test_dtr_range(ds, var, data_type):
     dtr_min = ds[var].min()
     if data_type == "cmip6":
         # may be equal to zero in polar regions and if tasmax < tasmin (only occurs for GFDL models)
-        assert (
-            dtr_min >= 0
-        ), "diurnal temperature range minimum is {} and thus not greater than or equal to 0 for CMIP6".format(
-            dtr_min
-        )
+        if not dtr_min >= 0:
+            raise ValidationFailed(
+                "diurnal temperature range minimum is {} and thus not greater than or equal to 0 for CMIP6".format(
+                    dtr_min
+                )
+            )
     else:
         # this must be greater than 0 for bias corrected and downscaled
-        assert (
-            dtr_min > 0
-        ), "diurnal temperature range minimum is {} and must be greater than zero".format(
-            dtr_min
-        )
+        if not dtr_min > 0:
+            raise ValidationFailed(
+                "diurnal temperature range minimum is {} and must be greater than zero".format(
+                    dtr_min
+                )
+            )
 
     # test polar DTR values
     southern_polar_max = ds[var].where(ds.lat < -60).max()
     if (southern_polar_max is not None) and (southern_polar_max >= 100):
-        assert (
-            southern_polar_max < 100
-        ), "diurnal temperature range max is {} for polar southern latitudes".format(
-            southern_polar_max
+        raise ValidationFailed(
+            "diurnal temperature range max is {} for polar southern latitudes".format(
+                southern_polar_max
+            )
         )
 
     northern_polar_max = ds[var].where(ds.lat > 60).max()
     if (northern_polar_max is not None) and (northern_polar_max >= 100):
-        assert (
-            northern_polar_max < 100
-        ), "diurnal temperature range max is {} for polar northern latitudes".format(
-            northern_polar_max
+        raise ValidationFailed(
+            "diurnal temperature range max is {} for polar northern latitudes".format(
+                northern_polar_max
+            )
         )
 
     # test all but polar regions
     non_polar_max = ds[var].where((ds.lat > -60) & (ds.lat < 60)).max()
-    assert (
-        non_polar_max <= 70
-    ), "diurnal temperature range max is {} for non-polar regions".format(non_polar_max)
+    if not non_polar_max <= 70:
+        raise ValidationFailed(
+            "diurnal temperature range max is {} for non-polar regions".format(
+                non_polar_max
+            )
+        )
 
 
 def test_negative_values(ds, var):
@@ -776,7 +790,8 @@ def test_negative_values(ds, var):
     """
     # this is not set to 0 to deal with floating point error
     neg_values = ds[var].where(ds[var] < -0.001).count()
-    assert neg_values == 0, "there are {} negative values!".format(neg_values)
+    if neg_values != 0:
+        raise ValidationFailed("there are {} negative values!".format(neg_values))
 
 
 def test_maximum_precip(ds, var):
@@ -788,8 +803,9 @@ def test_maximum_precip(ds, var):
     num_precip_values_over_threshold = (
         ds[var].where(ds[var] > threshold).count().load().values
     )
-    assert (
-        num_precip_values_over_threshold == 0
-    ), "maximum precip is {} mm and there are {} values over 3000mm".format(
-        max_precip, num_precip_values_over_threshold
-    )
+    if num_precip_values_over_threshold != 0:
+        raise ValidationFailed(
+            "maximum precip is {} mm and there are {} values over 3000mm".format(
+                max_precip, num_precip_values_over_threshold
+            )
+        )
